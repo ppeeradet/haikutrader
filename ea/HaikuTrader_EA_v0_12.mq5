@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.11 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.12 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.11"
+#property version   "0.12"
 #property strict
 #include <Trade/Trade.mqh>
 
@@ -30,6 +30,9 @@ input int             InpNewsBeforeMin = 30;
 input int             InpNewsAfterMin  = 15;
 input int             InpFridayStopHour  = 20;        // server time: no new trades
 input int             InpFridayCloseHour = 22;        // server time: close position
+input int             InpNoOpenFromMin   = 1380;      // server minute of day: no new trades from 23:00
+input int             InpNoOpenUntilMin  = 90;        // ... until 01:30 (rollover spread)
+input int             InpDayCloseMin     = 1420;      // close position at 23:40 (0 = hold overnight)
 input int             InpMaxAnswerSec  = 180;         // ignore late answers
 input int             InpBars          = 40;          // bars sent to the model
 input long            InpMagic         = 20261217;
@@ -135,6 +138,7 @@ bool NewsLookup(string &why)
    return false;
 }
 
+int MinOfDay() { MqlDateTime s; TimeToStruct(TimeTradeServer(),s); return s.hour*60+s.min; }
 bool FridayAfter(int hour) { MqlDateTime s; TimeToStruct(TimeTradeServer(),s); return s.day_of_week==5 && s.hour>=hour; }
 
 bool CanOpen(string &why)
@@ -146,6 +150,8 @@ bool CanOpen(string &why)
    if(RealisedSince(DayStart())<=-InpDailyLossUSD)   { why="daily loss limit"; return false; }
    if(RealisedSince(WeekStart())<=-InpWeeklyLossUSD) { why="weekly loss limit"; return false; }
    if(FridayAfter(InpFridayStopHour)) { why="Friday cut-off"; return false; }
+   int m=MinOfDay();
+   if(m>=InpNoOpenFromMin || m<InpNoOpenUntilMin) { why="daily rollover window"; return false; }
    if(NewsNear(why)) return false;
    why="ok";
    return true;
@@ -167,6 +173,7 @@ void Manage()
    string why="";
    if(GlobalVariableCheck(Key("close"))) { CloseMine("retry"); return; }
    if(FridayAfter(InpFridayCloseHour)) { CloseMine("Friday close"); return; }
+   if(InpDayCloseMin>0 && MinOfDay()>=InpDayCloseMin) { CloseMine("daily close"); return; }
    if(NewsNear(why) && why!="calendar unavailable") { CloseMine(why); return; }
 
    long   type=PositionGetInteger(POSITION_TYPE);
@@ -260,6 +267,7 @@ string Open(bool buy,double k,double tpk)
    if((ask-bid)>dist*InpMaxSpreadPctSL/100.0) return "skip: spread too wide";
    double sl=NormalizeDouble(buy?price-dist:price+dist,_Digits);
    double tp=(tpk>0)?NormalizeDouble(buy?price+tpk*gPendingAtr:price-tpk*gPendingAtr,_Digits):0;
+   if(tp!=0 && tpk*gPendingAtr<minDist+(ask-bid)) tp=0;
    ENUM_ORDER_TYPE type=buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
 
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP), vmin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
@@ -281,6 +289,7 @@ string Open(bool buy,double k,double tpk)
    if(t>0)
    {
       GlobalVariableSet(Key("atr."+(string)PositionGetInteger(POSITION_IDENTIFIER)),gPendingAtr);
+      GlobalVariableSet(Key("risk."+(string)PositionGetInteger(POSITION_IDENTIFIER)),-loss);
       if(PositionGetDouble(POSITION_SL)==0 && !trade.PositionModify(t,sl,tp)) CloseMine("could not set SL");
    }
    return StringFormat("opened %.2f lot, risk %.2f USD",lot,-loss);
@@ -312,6 +321,43 @@ void ReadDecision()
    gStatus=action+" -> "+result+" | "+reason;
 }
 
+void OnTradeTransaction(const MqlTradeTransaction &tx,const MqlTradeRequest &rq,const MqlTradeResult &rs)
+{
+   if(tx.type!=TRADE_TRANSACTION_DEAL_ADD || !HistoryDealSelect(tx.deal)) return;
+   if(HistoryDealGetString(tx.deal,DEAL_SYMBOL)!=_Symbol) return;
+   long entry=HistoryDealGetInteger(tx.deal,DEAL_ENTRY);
+   if(entry!=DEAL_ENTRY_OUT && entry!=DEAL_ENTRY_OUT_BY) return;
+   long pid=HistoryDealGetInteger(tx.deal,DEAL_POSITION_ID);
+   double cprice=HistoryDealGetDouble(tx.deal,DEAL_PRICE), vol=HistoryDealGetDouble(tx.deal,DEAL_VOLUME);
+   datetime ctime=(datetime)HistoryDealGetInteger(tx.deal,DEAL_TIME);
+   string reason=EnumToString((ENUM_DEAL_REASON)HistoryDealGetInteger(tx.deal,DEAL_REASON));
+   if(!HistorySelectByPosition(pid)) return;
+   double profit=0, oprice=0; datetime otime=0; string side=""; bool mine=false;
+   for(int i=0;i<HistoryDealsTotal();i++)
+   {
+      ulong d=HistoryDealGetTicket(i);
+      profit+=HistoryDealGetDouble(d,DEAL_PROFIT)+HistoryDealGetDouble(d,DEAL_SWAP)+HistoryDealGetDouble(d,DEAL_COMMISSION);
+      if(HistoryDealGetInteger(d,DEAL_ENTRY)==DEAL_ENTRY_IN)
+      {
+         mine=HistoryDealGetInteger(d,DEAL_MAGIC)==InpMagic;
+         oprice=HistoryDealGetDouble(d,DEAL_PRICE); otime=(datetime)HistoryDealGetInteger(d,DEAL_TIME);
+         side=HistoryDealGetInteger(d,DEAL_TYPE)==DEAL_TYPE_BUY?"BUY":"SELL";
+      }
+   }
+   if(!mine) return;
+   string rk=Key("risk."+(string)pid), ak=Key("atr."+(string)pid);
+   double risk=GlobalVariableCheck(rk)?GlobalVariableGet(rk):0;
+   int f=FileOpen(DIR+_Symbol+"_trades.csv",FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ,0,CP_UTF8);
+   if(f==INVALID_HANDLE) return;
+   if(FileSize(f)==0) FileWriteString(f,"open_time,close_time,position,side,lot,open_price,close_price,profit_usd,risk_usd,r,close_reason\n");
+   FileSeek(f,0,SEEK_END);
+   FileWriteString(f,StringFormat("%s,%s,%I64d,%s,%.2f,%s,%s,%.2f,%.2f,%s,%s\n",TimeToString(otime,TIME_DATE|TIME_SECONDS),
+      TimeToString(ctime,TIME_DATE|TIME_SECONDS),pid,side,vol,DoubleToString(oprice,_Digits),DoubleToString(cprice,_Digits),
+      profit,risk,risk>0?DoubleToString(profit/risk,2):"",reason));
+   FileClose(f);
+   GlobalVariableDel(rk); GlobalVariableDel(ak);
+}
+
 void OnTimer()
 {
    Manage();
@@ -324,7 +370,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.11 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.12 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+
