@@ -1,8 +1,8 @@
-"""HaikuTrader bridge v0.10: MT5 state file -> `claude -p` (plan login) -> decision file.
+"""HaikuTrader bridge v0.11: MT5 state file -> `claude -p` (plan login) -> decision file.
 
 Sends no orders. The EA validates every answer and applies all risk rules.
-Stdlib only.  Run:  python haiku_bridge_v0_10.py          (loop)
-                    python haiku_bridge_v0_10.py --test   (one sample call, shows token use)
+Stdlib only.  Run:  python haiku_bridge_v0_11.py          (loop)
+                    python haiku_bridge_v0_11.py --test   (one sample call, shows token use)
 """
 import argparse, csv, datetime as dt, json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -11,6 +11,7 @@ MODEL = "claude-haiku-5-5"
 TIMEOUT_S = 90
 LIMIT_PAUSE_S = 1800
 ACTIONS = ("BUY", "SELL", "HOLD", "CLOSE")
+RECENT = {}  # symbol -> last answers (lost on restart, acceptable)
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -28,6 +29,7 @@ Use only that data; you have no news feed. Decide by your own analysis.
 - No position: BUY, SELL or HOLD. HOLD unless the edge clearly exceeds the spread. If can_open is false, answer HOLD.
 - Open position: HOLD or CLOSE.
 - sl_atr: stop distance in ATR14 units, inside [sl_atr_min, sl_atr_max]. tp_atr: target in ATR14 units, 0 = no target.
+- recent_decisions: your own last answers on this symbol. Do not flip direction without new evidence in the bars.
 - reason: one short English sentence."""
 
 
@@ -123,6 +125,8 @@ def process(claude, folder: Path, path: Path, seen: dict, workdir: str, cap: int
     if seen.get(symbol) == sid or time.time() - path.stat().st_mtime > TIMEOUT_S:
         return False
     seen[symbol] = sid
+    hist = RECENT.setdefault(symbol, [])
+    state["recent_decisions"] = hist[-5:]
     if calls_today(folder) >= cap:
         print(f"daily cap of {cap} calls reached; no new decisions until tomorrow")
         return False
@@ -134,6 +138,8 @@ def process(claude, folder: Path, path: Path, seen: dict, workdir: str, cap: int
         print(f"{symbol} {sid}: ERROR {e}")
         return "limit" in str(e).lower()
     write_decision(folder / f"{symbol}_decision.txt", sid, answer)
+    hist.append({"time": state.get("server_time", ""), "action": answer["action"], "had_position": state.get("position") is not None})
+    del hist[:-5]
     log_usage(folder, symbol, answer["action"], time.time() - start, usage)
     print(f"{dt.datetime.now():%H:%M:%S} {symbol} {answer['action']} sl={answer['sl_atr']} tp={answer['tp_atr']} | {answer['reason']}")
     return False
