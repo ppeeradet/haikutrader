@@ -1,4 +1,4 @@
-# HaikuTrader v0.10 (DEMO เท่านั้น)
+# HaikuTrader v0.11 (DEMO เท่านั้น)
 
 Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิดแท่ง · EA คุมความเสี่ยงและส่งคำสั่ง · ใช้ลิมิต Pro ผ่าน `claude -p` ไม่เรียก API แบบเสียเงิน
 
@@ -6,7 +6,7 @@ Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิ�
 
 ## ติดตั้งบน Dell
 1. **ใช้ MT5 ที่ล็อกอินบัญชี demo** ห้ามสลับบัญชีของ MT5 ตัวที่ GoldConnector อ่านอยู่ (ถ้าไม่มี demo แยก ให้ติดตั้ง MT5 อีกชุด) · ตั้งทุน demo 100 USD แบบ micro
-2. วาง `ea/HaikuTrader_EA_v0_10.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
+2. วาง `ea/HaikuTrader_EA_v0_11.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
 3. ติดตั้ง Claude Code แบบ native (`claude.exe`) รัน `claude` หนึ่งครั้ง ล็อกอินด้วยบัญชี Pro
 4. ต้องมี Python 3.9+ · ไฟล์ตัวกลางอยู่ใน `bridge/`
 5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_10.py --test` ต้องได้คำตอบ JSON และตัวเลข token

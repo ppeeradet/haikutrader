@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.10 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.11 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.10"
+#property version   "0.11"
 #property strict
 #include <Trade/Trade.mqh>
 
@@ -104,6 +104,15 @@ datetime WeekStart() { MqlDateTime s; TimeToStruct(DayStart(),s); return DayStar
 
 bool NewsNear(string &why)
 {
+   static datetime at=0; static bool hit=false; static string msg="";
+   datetime t=TimeLocal();
+   if(t-at>=30 || at==0) { msg=""; hit=NewsLookup(msg); at=t; }
+   if(hit) why=msg;
+   return hit;
+}
+
+bool NewsLookup(string &why)
+{
    if(!InpNewsFilter) return false;
    string cur[2];
    cur[0]=SymbolInfoString(_Symbol,SYMBOL_CURRENCY_PROFIT);
@@ -186,11 +195,22 @@ string Bars(ENUM_TIMEFRAMES tf,int count)
 }
 double Buf(int h) { double b[1]; if(CopyBuffer(h,0,1,1,b)!=1) return 0; return b[0]; }
 
+double MaxSLAtr(double atr)
+{
+   if(InpLotMode!=LOT_FIXED) return InpSLAtrMax;
+   double ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK), loss=0;
+   if(!OrderCalcProfit(ORDER_TYPE_BUY,_Symbol,InpFixedLot,ask,ask-atr,loss) || loss>=0) return 0;
+   double cap=MathMin(InpMaxRiskUSD,AccountInfoDouble(ACCOUNT_EQUITY)*InpMaxRiskPct/100.0);
+   return MathMin(InpSLAtrMax,MathFloor(cap/(-loss)*100.0)/100.0);   // round down
+}
+
 bool WriteState(datetime bar,bool canOpen,const string why)
 {
    double atr=Buf(hAtr); if(atr<=0) return false;
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID), ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
    string id=(string)(long)bar;
+   double kmax=MaxSLAtr(atr);
+   if(kmax<InpSLAtrMin) { canOpen=false; kmax=InpSLAtrMin; }   // too volatile for this account
    string pos="null";
    if(MyPosition()>0)
       pos=StringFormat("{\"side\":\"%s\",\"entry\":%s,\"sl\":%s,\"tp\":%s,\"profit_usd\":%.2f,\"minutes_open\":%d}",
@@ -203,7 +223,7 @@ bool WriteState(datetime bar,bool canOpen,const string why)
       DoubleToString(bid,_Digits),DoubleToString(ask,_Digits));
    j+=StringFormat("\"atr14\":%s,\"ema20\":%s,\"ema50\":%s,\"rsi14\":%.1f,",
       DoubleToString(atr,_Digits),DoubleToString(Buf(hF),_Digits),DoubleToString(Buf(hS),_Digits),Buf(hRsi));
-   j+=StringFormat("\"can_open\":%s,\"sl_atr_min\":%.2f,\"sl_atr_max\":%.2f,\"position\":%s,",canOpen?"true":"false",InpSLAtrMin,InpSLAtrMax,pos);
+   j+=StringFormat("\"can_open\":%s,\"sl_atr_min\":%.2f,\"sl_atr_max\":%.2f,\"position\":%s,",canOpen?"true":"false",InpSLAtrMin,kmax,pos);
    j+="\"bars_entry\":"+Bars(InpEntryTF,InpBars);
    if(InpTFMode==TF_MTF) j+=",\"filter_tf\":\""+EnumToString(InpFilterTF)+"\",\"bars_filter\":"+Bars(InpFilterTF,InpBars/2);
    j+="}";
@@ -304,7 +324,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.10 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.11 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+
