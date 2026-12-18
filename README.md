@@ -6,10 +6,10 @@ Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิ�
 
 ## ติดตั้งบน Dell
 1. **ใช้ MT5 ที่ล็อกอินบัญชี demo** ห้ามสลับบัญชีของ MT5 ตัวที่ GoldConnector อ่านอยู่ (ถ้าไม่มี demo แยก ให้ติดตั้ง MT5 อีกชุด) · ตั้งทุน demo 100 USD แบบ micro
-2. วาง `ea/HaikuTrader_EA_v0_15.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
+2. วาง `ea/HaikuTrader_EA_v0_16.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
 3. ติดตั้ง Claude Code แบบ native (`claude.exe`) รัน `claude` หนึ่งครั้ง ล็อกอินด้วยบัญชี Pro
 4. ต้องมี Python 3.9+ · ไฟล์ตัวกลางอยู่ใน `bridge/`
-5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_14.py --test` ต้องได้คำตอบ JSON และตัวเลข token
+5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_15.py --test` ต้องได้คำตอบ JSON และตัวเลข token
 6. เปิด `2_start_bridge.bat` ค้างไว้ → ลาก EA ลงกราฟ GOLDmicro → เปิด Algo Trading
 
 ## กฎที่ EA บังคับ (AI แก้ไม่ได้) — ค่าเริ่มต้น v0.13
@@ -33,7 +33,10 @@ M15 ≈ สูงสุด 96 ครั้ง/วัน · bridge จำกั�
 ดู token จริงใน `bridge_usage.csv` หลังวันแรก ถ้ากินมากให้เปลี่ยนเป็น M30
 
 ## ไฟล์ผลลัพธ์ (`%APPDATA%\MetaQuotes\Terminal\Common\Files\HaikuTrader\`)
-`<symbol>_decisions.csv` ทุกคำตัดสิน + ผลที่ EA ทำ · `<symbol>_trades.csv` ไม้ที่ปิดแล้ว พร้อมกำไร หน่วย R และเหตุที่ปิด · `bridge_usage.csv` token และเวลาตอบ
+- `<symbol>_decisions_v2.csv` ทุกคำตัดสิน + ผลที่ EA ทำ + spread + ATR (v0.16; ไฟล์เดิม `_decisions.csv` = v0.15 ลงไป)
+- `<symbol>_trades_v2.csv` ไม้ที่ปิด: เวลา, ราคา, กำไร, R, เหตุที่ปิด, ATR ตอนเข้า, ระยะ SL, spread ตอนเข้า/ออก, MFE/MAE หน่วย R (ไปได้ไกลสุดทางกำไร/ขาดทุน), ย้าย BE แล้วหรือยัง
+- `<symbol>_states.jsonl` ข้อมูลทั้งหมดที่โมเดลเห็นทุกครั้ง (ราว 0.4 MB/วัน) ใช้วิเคราะห์และทดสอบโมเดล/prompt อื่นย้อนหลังได้
+- `sonnet_shadow.csv`, `bridge_usage.csv` · `bridge_usage.csv` token และเวลาตอบ
 
 สำรอง log ขึ้น Drive: เพิ่ม `--backup-dir "<โฟลเดอร์ 04_Demo-Logs ที่ sync ในเครื่อง>"` ต่อท้ายคำสั่งใน `run_bridge.bat`
 

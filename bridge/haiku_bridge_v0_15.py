@@ -1,8 +1,8 @@
-"""HaikuTrader bridge v0.14: MT5 state file -> `claude -p` (plan login) -> decision file.
+"""HaikuTrader bridge v0.15: MT5 state file -> `claude -p` (plan login) -> decision file.
 
 Sends no orders. The EA validates every answer and applies all risk rules.
-Stdlib only.  Run:  python haiku_bridge_v0_14.py          (loop)
-                    python haiku_bridge_v0_14.py --test   (one sample call, shows token use)
+Stdlib only.  Run:  python haiku_bridge_v0_15.py          (loop)
+                    python haiku_bridge_v0_15.py --test   (one sample call, shows token use)
 """
 import argparse, csv, datetime as dt, json, os, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -169,6 +169,11 @@ def process(claude, folder: Path, path: Path, seen: dict, workdir: str, cap: int
     seen[symbol] = sid
     hist = RECENT.setdefault(symbol, [])
     state["recent_decisions"] = hist[-5:]
+    try:  # full snapshot of what the model saw: for later analysis and offline replay of other models/prompts
+        with (folder / f"{symbol}_states.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(state, separators=(",", ":")) + "\n")
+    except OSError as e:
+        print(f"state log failed: {e}")
     if calls_today(folder) >= cap:
         print(f"daily cap of {cap} calls reached; no new decisions until tomorrow")
         return False

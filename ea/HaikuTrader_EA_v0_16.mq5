@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.15 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.16 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.15"
+#property version   "0.16"
 #property strict
 #include <Trade/Trade.mqh>
 
@@ -207,6 +207,12 @@ void Manage()
    long   type=PositionGetInteger(POSITION_TYPE);
    double open=PositionGetDouble(POSITION_PRICE_OPEN), sl=PositionGetDouble(POSITION_SL), tp=PositionGetDouble(POSITION_TP);
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID), ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
+   string pid=(string)PositionGetInteger(POSITION_IDENTIFIER);
+   double fav=(type==POSITION_TYPE_BUY)?bid-open:open-ask;            // in price units, closing side
+   string mk=Key("mfe."+pid), nk=Key("mae."+pid);
+   if(!GlobalVariableCheck(mk) || fav>GlobalVariableGet(mk)) GlobalVariableSet(mk,fav);
+   if(!GlobalVariableCheck(nk) || fav<GlobalVariableGet(nk)) GlobalVariableSet(nk,fav);
+   if((type==POSITION_TYPE_BUY && sl>=open) || (type==POSITION_TYPE_SELL && sl>0 && sl<=open)) GlobalVariableSet(Key("be."+pid),1);
    string ak=Key("atr."+(string)PositionGetInteger(POSITION_IDENTIFIER));
    if(sl==0) { CloseMine("position without SL"); return; }
    string dk=Key("dist."+(string)PositionGetInteger(POSITION_IDENTIFIER));
@@ -276,12 +282,13 @@ bool WriteState(datetime bar,bool canOpen,const string why)
 
 void LogRow(const string id,const string action,double k,double tpk,const string result,const string reason)
 {
-   int f=FileOpen(DIR+_Symbol+"_decisions.csv",FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ,0,CP_UTF8);
+   int f=FileOpen(DIR+_Symbol+"_decisions_v2.csv",FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ,0,CP_UTF8);
    if(f==INVALID_HANDLE) return;
-   if(FileSize(f)==0) FileWriteString(f,"server_time,id,action,sl_atr,tp_atr,bid,ask,result,reason\n");
+   if(FileSize(f)==0) FileWriteString(f,"server_time,id,action,sl_atr,tp_atr,bid,ask,spread,atr14,result,reason\n");
    FileSeek(f,0,SEEK_END);
-   FileWriteString(f,StringFormat("%s,%s,%s,%.2f,%.2f,%s,%s,\"%s\",\"%s\"\n",TimeToString(TimeTradeServer()),id,action,k,tpk,
-      DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_BID),_Digits),DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_ASK),_Digits),result,reason));
+   double b=SymbolInfoDouble(_Symbol,SYMBOL_BID), a=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
+   FileWriteString(f,StringFormat("%s,%s,%s,%.2f,%.2f,%s,%s,%s,%s,\"%s\",\"%s\"\n",TimeToString(TimeTradeServer()),id,action,k,tpk,
+      DoubleToString(b,_Digits),DoubleToString(a,_Digits),DoubleToString(a-b,_Digits),DoubleToString(gPendingAtr,_Digits),result,reason));
    FileClose(f);
 }
 
@@ -322,6 +329,7 @@ string Open(bool buy,double k,double tpk)
    {
       GlobalVariableSet(Key("atr."+(string)PositionGetInteger(POSITION_IDENTIFIER)),gPendingAtr);
       GlobalVariableSet(Key("dist."+(string)PositionGetInteger(POSITION_IDENTIFIER)),MathAbs(PositionGetDouble(POSITION_PRICE_OPEN)-sl));
+      GlobalVariableSet(Key("spr."+(string)PositionGetInteger(POSITION_IDENTIFIER)),ask-bid);
       GlobalVariableSet(Key("risk."+(string)PositionGetInteger(POSITION_IDENTIFIER)),-loss);
       if(PositionGetDouble(POSITION_SL)==0 && !trade.PositionModify(t,sl,tp)) CloseMine("could not set SL");
    }
@@ -380,15 +388,26 @@ void OnTradeTransaction(const MqlTradeTransaction &tx,const MqlTradeRequest &rq,
    if(!mine) return;
    string rk=Key("risk."+(string)pid), ak=Key("atr."+(string)pid);
    double risk=GlobalVariableCheck(rk)?GlobalVariableGet(rk):0;
-   int f=FileOpen(DIR+_Symbol+"_trades.csv",FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ,0,CP_UTF8);
+   string pk=(string)pid;
+   double dist=GlobalVariableCheck(Key("dist."+pk))?GlobalVariableGet(Key("dist."+pk)):0;
+   double atrE=GlobalVariableCheck(ak)?GlobalVariableGet(ak):0;
+   double mfe=GlobalVariableCheck(Key("mfe."+pk))?GlobalVariableGet(Key("mfe."+pk)):0;
+   double mae=GlobalVariableCheck(Key("mae."+pk))?GlobalVariableGet(Key("mae."+pk)):0;
+   double sprE=GlobalVariableCheck(Key("spr."+pk))?GlobalVariableGet(Key("spr."+pk)):0;
+   int    be=GlobalVariableCheck(Key("be."+pk))?1:0;
+   double sprX=SymbolInfoDouble(_Symbol,SYMBOL_ASK)-SymbolInfoDouble(_Symbol,SYMBOL_BID);
+   int f=FileOpen(DIR+_Symbol+"_trades_v2.csv",FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ,0,CP_UTF8);
    if(f==INVALID_HANDLE) return;
-   if(FileSize(f)==0) FileWriteString(f,"open_time,close_time,position,side,lot,open_price,close_price,profit_usd,risk_usd,r,close_reason\n");
+   if(FileSize(f)==0) FileWriteString(f,"open_time,close_time,minutes,position,side,lot,open_price,close_price,profit_usd,risk_usd,r,close_reason,atr_entry,sl_dist,spread_entry,spread_exit,mfe_r,mae_r,be_moved\n");
    FileSeek(f,0,SEEK_END);
-   FileWriteString(f,StringFormat("%s,%s,%I64d,%s,%.2f,%s,%s,%.2f,%.2f,%s,%s\n",TimeToString(otime,TIME_DATE|TIME_SECONDS),
-      TimeToString(ctime,TIME_DATE|TIME_SECONDS),pid,side,vol,DoubleToString(oprice,_Digits),DoubleToString(cprice,_Digits),
-      profit,risk,risk>0?DoubleToString(profit/risk,2):"",reason));
+   FileWriteString(f,StringFormat("%s,%s,%d,%I64d,%s,%.2f,%s,%s,%.2f,%.2f,%s,%s,%s,%s,%s,%s,%s,%s,%d\n",TimeToString(otime,TIME_DATE|TIME_SECONDS),
+      TimeToString(ctime,TIME_DATE|TIME_SECONDS),(int)((ctime-otime)/60),pid,side,vol,DoubleToString(oprice,_Digits),DoubleToString(cprice,_Digits),
+      profit,risk,risk>0?DoubleToString(profit/risk,2):"",reason,DoubleToString(atrE,_Digits),DoubleToString(dist,_Digits),
+      DoubleToString(sprE,_Digits),DoubleToString(sprX,_Digits),dist>0?DoubleToString(mfe/dist,2):"",dist>0?DoubleToString(mae/dist,2):"",be));
    FileClose(f);
-   GlobalVariableDel(rk); GlobalVariableDel(ak); GlobalVariableDel(Key("dist."+(string)pid));
+   GlobalVariableDel(rk); GlobalVariableDel(ak);
+   string tags[]={"dist.","mfe.","mae.","spr.","be."};
+   for(int i=0;i<ArraySize(tags);i++) GlobalVariableDel(Key(tags[i]+pk));
 }
 
 void OnTimer()
@@ -403,7 +422,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.15 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.16 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+
