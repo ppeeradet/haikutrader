@@ -1,41 +1,41 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.12 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.13 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.12"
+#property version   "0.13"
 #property strict
 #include <Trade/Trade.mqh>
 
 enum ENUM_LOTMODE { LOT_FIXED=0, LOT_RISK=1 };
 enum ENUM_TFMODE  { TF_SINGLE=0, TF_MTF=1 };
 
-input ENUM_TFMODE     InpTFMode        = TF_MTF;
-input ENUM_TIMEFRAMES InpEntryTF       = PERIOD_M15;  // decision timeframe
-input ENUM_TIMEFRAMES InpFilterTF      = PERIOD_H1;   // context timeframe (MTF)
-input ENUM_LOTMODE    InpLotMode       = LOT_FIXED;
-input double          InpFixedLot      = 0.10;
-input double          InpRiskPct       = 1.0;         // Risk % mode
-input double          InpMaxRiskUSD    = 1.50;        // per trade cap (USD)
-input double          InpMaxRiskPct    = 1.5;         // per trade cap (% equity)
-input double          InpDailyLossUSD  = 3.0;
-input double          InpWeeklyLossUSD = 7.0;
-input double          InpKillEquity    = 75.0;        // 0 = off
-input double          InpSLAtrMin      = 0.5;
-input double          InpSLAtrMax      = 2.0;
-input double          InpBEAtr         = 1.0;         // move to BE+ after this many ATR
-input double          InpMaxSpreadPctSL= 20.0;        // spread as % of SL distance
-input bool            InpNewsFilter    = true;
-input int             InpNewsBeforeMin = 30;
-input int             InpNewsAfterMin  = 15;
-input int             InpFridayStopHour  = 20;        // server time: no new trades
-input int             InpFridayCloseHour = 22;        // server time: close position
-input int             InpNoOpenFromMin   = 1380;      // server minute of day: no new trades from 23:00
-input int             InpNoOpenUntilMin  = 90;        // ... until 01:30 (rollover spread)
-input int             InpDayCloseMin     = 1420;      // close position at 23:40 (0 = hold overnight)
-input int             InpMaxAnswerSec  = 180;         // ignore late answers
-input int             InpBars          = 40;          // bars sent to the model
-input long            InpMagic         = 20261217;
+input ENUM_TFMODE     InpTFMode        = TF_MTF;      // TF mode (single / multi-TF)
+input ENUM_TIMEFRAMES InpEntryTF       = PERIOD_M15;  // Decision timeframe
+input ENUM_TIMEFRAMES InpFilterTF      = PERIOD_H1;   // Context timeframe (multi-TF)
+input ENUM_LOTMODE    InpLotMode       = LOT_RISK;    // Lot mode (fixed / risk % = compounding)
+input double          InpFixedLot      = 0.10;        // Fixed lot (fixed mode)
+input double          InpRiskPct       = 1.0;         // Risk % of equity per trade (risk mode)
+input double          InpMaxRiskPct    = 1.5;         // Max risk per trade, % of equity
+input double          InpMaxRiskUSD    = 0;           // Max risk per trade, USD (0 = off)
+input double          InpDailyLossPct  = 3.0;         // Daily loss stop, % of day-start balance
+input double          InpWeeklyLossPct = 7.0;         // Weekly loss stop, % of week-start balance
+input double          InpMaxDDPct      = 25.0;        // Permanent stop: drawdown % from equity peak (0 = off)
+input double          InpSLAtrMin      = 0.5;         // Stop loss min, x ATR14
+input double          InpSLAtrMax      = 2.0;         // Stop loss max, x ATR14
+input double          InpBEAtr         = 1.0;         // Move SL to break-even+ after profit, x ATR
+input double          InpMaxSpreadPctSL= 20.0;        // Max spread, % of SL distance
+input bool            InpNewsFilter    = true;        // High-impact news filter
+input int             InpNewsBeforeMin = 30;         // News: minutes before
+input int             InpNewsAfterMin  = 15;         // News: minutes after
+input int             InpFridayStopHour  = 20;        // Friday: no new trades from hour (server)
+input int             InpFridayCloseHour = 22;        // Friday: close position at hour (server)
+input int             InpNoOpenFromMin   = 1380;      // Daily: no new trades from minute (1380 = 23:00)
+input int             InpNoOpenUntilMin  = 90;        // Daily: ... until minute (90 = 01:30)
+input int             InpDayCloseMin     = 1420;      // Daily: close position at minute (1420 = 23:40, 0 = off)
+input int             InpMaxAnswerSec  = 180;         // Ignore AI answers older than (sec)
+input int             InpBars          = 40;          // Bars sent to the AI
+input long            InpMagic         = 20261217;    // Magic number
 
 CTrade   trade;
 int      hAtr=INVALID_HANDLE, hF=INVALID_HANDLE, hS=INVALID_HANDLE, hRsi=INVALID_HANDLE;
@@ -141,14 +141,31 @@ bool NewsLookup(string &why)
 int MinOfDay() { MqlDateTime s; TimeToStruct(TimeTradeServer(),s); return s.hour*60+s.min; }
 bool FridayAfter(int hour) { MqlDateTime s; TimeToStruct(TimeTradeServer(),s); return s.day_of_week==5 && s.hour>=hour; }
 
+//--- balance at the start of the period, remembered across restarts
+double PeriodBase(const string name,datetime start)
+{
+   string k=Key(name+"."+(string)(long)start);
+   if(!GlobalVariableCheck(k)) GlobalVariableSet(k,AccountInfoDouble(ACCOUNT_BALANCE)-MathMin(0,RealisedSince(start)));
+   return GlobalVariableGet(k);
+}
+
+double RiskCap()
+{
+   double cap=AccountInfoDouble(ACCOUNT_EQUITY)*InpMaxRiskPct/100.0;
+   if(InpMaxRiskUSD>0) cap=MathMin(cap,InpMaxRiskUSD);
+   return cap;
+}
+
 bool CanOpen(string &why)
 {
    double eq=AccountInfoDouble(ACCOUNT_EQUITY);
-   if(InpKillEquity>0 && eq<InpKillEquity) GlobalVariableSet(Key("halt"),1);
-   if(GlobalVariableCheck(Key("halt"))) { why="KILL SWITCH (delete global "+Key("halt")+" to reset)"; return false; }
+   string pk=Key("peak");
+   if(!GlobalVariableCheck(pk) || eq>GlobalVariableGet(pk)) GlobalVariableSet(pk,eq);
+   if(InpMaxDDPct>0 && eq<GlobalVariableGet(pk)*(1.0-InpMaxDDPct/100.0)) GlobalVariableSet(Key("halt"),1);
+   if(GlobalVariableCheck(Key("halt"))) { why="PERMANENT STOP: drawdown limit hit (delete global "+Key("halt")+" to reset)"; return false; }
    if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) || !MQLInfoInteger(MQL_TRADE_ALLOWED)) { why="Algo Trading is off"; return false; }
-   if(RealisedSince(DayStart())<=-InpDailyLossUSD)   { why="daily loss limit"; return false; }
-   if(RealisedSince(WeekStart())<=-InpWeeklyLossUSD) { why="weekly loss limit"; return false; }
+   if(RealisedSince(DayStart())<=-PeriodBase("day",DayStart())*InpDailyLossPct/100.0)    { why="daily loss limit"; return false; }
+   if(RealisedSince(WeekStart())<=-PeriodBase("week",WeekStart())*InpWeeklyLossPct/100.0) { why="weekly loss limit"; return false; }
    if(FridayAfter(InpFridayStopHour)) { why="Friday cut-off"; return false; }
    int m=MinOfDay();
    if(m>=InpNoOpenFromMin || m<InpNoOpenUntilMin) { why="daily rollover window"; return false; }
@@ -204,10 +221,11 @@ double Buf(int h) { double b[1]; if(CopyBuffer(h,0,1,1,b)!=1) return 0; return b
 
 double MaxSLAtr(double atr)
 {
-   if(InpLotMode!=LOT_FIXED) return InpSLAtrMax;
+   double lot=(InpLotMode==LOT_FIXED)?InpFixedLot:SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK), loss=0;
-   if(!OrderCalcProfit(ORDER_TYPE_BUY,_Symbol,InpFixedLot,ask,ask-atr,loss) || loss>=0) return 0;
-   double cap=MathMin(InpMaxRiskUSD,AccountInfoDouble(ACCOUNT_EQUITY)*InpMaxRiskPct/100.0);
+   if(!OrderCalcProfit(ORDER_TYPE_BUY,_Symbol,lot,ask,ask-atr,loss) || loss>=0) return 0;
+   double cap=RiskCap();
+   if(InpLotMode==LOT_RISK) cap=MathMin(cap,AccountInfoDouble(ACCOUNT_EQUITY)*InpRiskPct/100.0);  // else min lot exceeds the risk budget
    return MathMin(InpSLAtrMax,MathFloor(cap/(-loss)*100.0)/100.0);   // round down
 }
 
@@ -280,7 +298,7 @@ string Open(bool buy,double k,double tpk)
    if(lot<vmin) return "skip: lot below minimum";
    double loss=0;
    if(!OrderCalcProfit(type,_Symbol,lot,price,sl,loss)) return "skip: cannot price risk";
-   double cap=MathMin(InpMaxRiskUSD,AccountInfoDouble(ACCOUNT_EQUITY)*InpMaxRiskPct/100.0);
+   double cap=RiskCap();
    if(-loss>cap) return StringFormat("skip: risk %.2f > cap %.2f",-loss,cap);
 
    if(!trade.PositionOpen(_Symbol,type,lot,price,sl,tp,"haiku") || trade.ResultRetcode()!=TRADE_RETCODE_DONE)
@@ -370,7 +388,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.12 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.13 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+

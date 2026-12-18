@@ -1,10 +1,10 @@
-"""HaikuTrader bridge v0.11: MT5 state file -> `claude -p` (plan login) -> decision file.
+"""HaikuTrader bridge v0.12: MT5 state file -> `claude -p` (plan login) -> decision file.
 
 Sends no orders. The EA validates every answer and applies all risk rules.
-Stdlib only.  Run:  python haiku_bridge_v0_11.py          (loop)
-                    python haiku_bridge_v0_11.py --test   (one sample call, shows token use)
+Stdlib only.  Run:  python haiku_bridge_v0_12.py          (loop)
+                    python haiku_bridge_v0_12.py --test   (one sample call, shows token use)
 """
-import argparse, csv, datetime as dt, json, os, shutil, subprocess, sys, tempfile, time
+import argparse, csv, datetime as dt, json, os, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 MODEL = "claude-haiku-5-5"
@@ -174,6 +174,11 @@ def main():
         answer, usage = ask(claude, sample_state(), workdir)
         print(json.dumps(answer, indent=1), "\nusage:", usage, f"\nseconds: {time.time() - t:.1f}")
         return
+    lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:  # one bridge only: two would ask Haiku twice per bar
+        lock.bind(("127.0.0.1", 47615))
+    except OSError:
+        sys.exit("Another HaikuTrader bridge is already running. Close this window.")
     folder = common_dir()
     folder.mkdir(parents=True, exist_ok=True)
     print(f"watching {folder}  (Ctrl+C to stop)")
