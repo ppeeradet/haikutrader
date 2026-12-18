@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.16 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.17 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.16"
+#property version   "0.17"
 #property strict
 #include <Trade/Trade.mqh>
 
@@ -20,7 +20,7 @@ input double          InpMaxRiskPct    = 1.5;         // Max risk per trade, % o
 input double          InpMaxRiskUSD    = 0;           // Max risk per trade, USD (0 = off)
 input double          InpDailyLossPct  = 3.0;         // Daily loss stop, % of day-start balance
 input double          InpWeeklyLossPct = 7.0;         // Weekly loss stop, % of week-start balance
-input double          InpMaxDDPct      = 25.0;        // Permanent stop: drawdown % from equity peak (0 = off)
+input double          InpMaxDDPct      = 15.0;        // Permanent stop: drawdown % from equity peak (0 = off)
 input double          InpSLAtrMin      = 0.5;         // Stop loss min, x ATR14
 input double          InpSLAtrMax      = 2.0;         // Stop loss max, x ATR14
 input double          InpBER           = 1.0;         // Move SL to break-even+ after profit, x initial risk (R)
@@ -422,7 +422,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.16 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.17 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+
