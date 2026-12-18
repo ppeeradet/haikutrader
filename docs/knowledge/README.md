@@ -38,6 +38,7 @@ S3/S4/S7–S10 เป็นสำเนาฉบับเต็มที่ Tum 
 7. [07-other-projects-map.md](07-other-projects-map.md) — ข้อมูลของ project/repo/Drive อื่นอยู่ที่ไหน (ใช้ค้นต่อ)
 8. [08-other-systems.md](08-other-systems.md) — สรุประบบจาก 4 project (GoldTrendRider, Smart SMC, MTF-SMC, TDI) + ความขัดแย้ง C8–C18
 9. [09-drive-data-index.md](09-drive-data-index.md) — ดัชนีโฟลเดอร์ Drive ข้อมูล/เอกสารของ Tum (อ่านอย่างเดียว)
+10. [10-claude-api.md](10-claude-api.md) — Claude API: Pro vs API, การคิดเงิน, ขั้นต่ำ, เครดิต Max/Ultra, ราคา Haiku/Sonnet, ค่าใช้จ่าย bridge, ขั้นตอนย้าย (บันทึกเท่านั้น; แหล่ง A1–A6 อยู่ในไฟล์)
 
 ## วิธีเพิ่มบันทึก
 - ขอผ่าน thread "รวบรวมคลังความรู้ของโปรเจกต์" ใน project Ai Trader (thread นี้เปิดค้างไว้สำหรับงานนี้)
