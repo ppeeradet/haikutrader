@@ -35,6 +35,8 @@
 | live.json (ตัวที่ถูก) | `1tb6cReF3BThC0FffAm2P1mI5iE6d-NSm` | S4 §5.1 |
 | H1 CSV / D1 CSV | `1mVNDMuqpIfmy_MRebtfm3gUdbhwF21bq` / `1zbn3sYHwQ5dVKNq-CBueTUa60C-_YzL3` | S4 §5.1 |
 | signal_watch.json | `1HuXiLL5LiqJ8iDkNh5dmN-FcPDO0DWa0` | S4 §5.1 |
+| โฟลเดอร์ข้อมูลรวมของ Tum (ราก, อ่านอย่างเดียว) | `14LwzzNHT5GLcBSauVJIlP7gt0NhF6QU6` — ดัชนีเต็มใน [09](09-drive-data-index.md) | S11 |
+| Gold Decision Dashboard (Drive) | `1-9HvcivU-KpgcUQAvFqm_n1P96zZyUs0` | S11 |
 | Gold Decision Dashboard log mirror | `G:\My Drive\forex\Gold Decision Dashboard` (บน Dell) | S3 §11 |
 
 ข้อควรรู้: live.json ผ่าน `download_file_content` ได้ base64 ต้อง decode · แท่ง D1/H1/H4 ล่าสุดใน CSV ติด `IS_COMPLETE=0` แม้จบแล้ว และ D1 วันนี้มี H/L ค้าง (S4 §5.2)

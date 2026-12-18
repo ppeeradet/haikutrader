@@ -31,6 +31,7 @@
 | C5 | บทบาท AI | S3/แผนแรก: AI เป็นตัวกรองที่ปฏิเสธได้อย่างเดียว · S4: ห้ามใช้ความเห็น AI เป็นอินพุต | Tum: AI ตัดสินเอง | Tum ตัดสินแล้วสำหรับ HaikuTrader; กฎ S4 ใช้กับ project Forex Asist เท่านั้น | 🟢 |
 | C6 | TP | บทเรียน S3/S4: TP คงที่ทำลายผล | HaikuTrader v0.15: TP ขั้นต่ำ 1.5R | ยังเปิด — วัดด้วย MFE (W3) | 🟡 |
 | C7 | contract GOLD# | S1: "น่าจะ 100 oz" | — | อนุมานแรงจากตัวเลข EA (ดู 02) แต่ยังไม่มีใครเปิดดู | 🟡 (Q3) |
+| C8–C18 | ระบบจาก 4 project อื่น (MTF-SMC, TDI, GOLDmicro min lot, GMT+3, TP, trailing, BE, EOD, martingale ฯลฯ) | — | — | ดูตารางเต็มใน [08-other-systems.md](08-other-systems.md) | 🟡 |
 
 ## D. ช่องว่างข้อมูลที่รู้
 - swap, stops level, filling, เวลาซื้อขายจริงของ GOLD# — ยังไม่มีใครดู
