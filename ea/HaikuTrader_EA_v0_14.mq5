@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.13 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.14 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.13"
+#property version   "0.14"
 #property strict
 #include <Trade/Trade.mqh>
 
@@ -33,6 +33,8 @@ input int             InpFridayCloseHour = 22;        // Friday: close position 
 input int             InpNoOpenFromMin   = 1380;      // Daily: no new trades from minute (1380 = 23:00)
 input int             InpNoOpenUntilMin  = 90;        // Daily: ... until minute (90 = 01:30)
 input int             InpDayCloseMin     = 1420;      // Daily: close position at minute (1420 = 23:40, 0 = off)
+input string          InpEarlyCloseDates = "2026.12.24,2026.12.31"; // Early-close dates (server date, comma separated)
+input int             InpEarlyCloseMin   = 1200;      // Early-close time, server minute (1200 = 20:00)
 input int             InpMaxAnswerSec  = 180;         // Ignore AI answers older than (sec)
 input int             InpBars          = 40;          // Bars sent to the AI
 input long            InpMagic         = 20261217;    // Magic number
@@ -138,6 +140,12 @@ bool NewsLookup(string &why)
    return false;
 }
 
+bool EarlyCloseToday()
+{
+   if(InpEarlyCloseDates=="") return false;
+   string d=TimeToString(TimeTradeServer(),TIME_DATE);
+   return StringFind(","+InpEarlyCloseDates+",",","+d+",")>=0;
+}
 int MinOfDay() { MqlDateTime s; TimeToStruct(TimeTradeServer(),s); return s.hour*60+s.min; }
 bool FridayAfter(int hour) { MqlDateTime s; TimeToStruct(TimeTradeServer(),s); return s.day_of_week==5 && s.hour>=hour; }
 
@@ -169,6 +177,7 @@ bool CanOpen(string &why)
    if(FridayAfter(InpFridayStopHour)) { why="Friday cut-off"; return false; }
    int m=MinOfDay();
    if(m>=InpNoOpenFromMin || m<InpNoOpenUntilMin) { why="daily rollover window"; return false; }
+   if(EarlyCloseToday() && m>=InpEarlyCloseMin-90) { why="holiday early close"; return false; }
    if(NewsNear(why)) return false;
    why="ok";
    return true;
@@ -191,6 +200,7 @@ void Manage()
    if(GlobalVariableCheck(Key("close"))) { CloseMine("retry"); return; }
    if(FridayAfter(InpFridayCloseHour)) { CloseMine("Friday close"); return; }
    if(InpDayCloseMin>0 && MinOfDay()>=InpDayCloseMin) { CloseMine("daily close"); return; }
+   if(EarlyCloseToday() && MinOfDay()>=InpEarlyCloseMin-20) { CloseMine("holiday early close"); return; }
    if(NewsNear(why) && why!="calendar unavailable") { CloseMine(why); return; }
 
    long   type=PositionGetInteger(POSITION_TYPE);
@@ -388,7 +398,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.13 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.14 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+
