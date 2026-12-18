@@ -1,5 +1,12 @@
 # Changelog
 
+## bridge v0.16 + tools/analyze_trades_v1.py (2026-12-18) — log เพิ่ม ไม่เปลี่ยนการเทรด
+- `bridge_calls_v2.csv` ใหม่ (ไม่แก้คอลัมน์ `bridge_usage.csv` เพราะ token_report และตัวนับโควตารายวันอ่านไฟล์นั้น): call_id, role, bridge_version, prompt_version, model_id จาก `modelUsage` ที่ CLI รายงาน, t_state_written (mtime ของ state), t_request_sent, t_response_received, latency_sec, parse_ok, error, retry_count (bridge ไม่ retry จึงเป็น 0), action, token, cost_usd_api_equiv
+- prompt, schema, คำสั่ง `claude -p`, ข้อมูลที่ส่งให้โมเดล และ logic การตัดสินใจเหมือน v0.15 ทุกตัวอักษร (ตรวจด้วย diff) → prompt_version Haiku `e061b64e`, Sonnet shadow `d5250862`
+- `tools/analyze_trades_v1.py` อ่าน log อย่างเดียว เขียนรายงานลง `results/`
+- EA ไม่เปลี่ยน (v0.16) · ผลของ Haiku นับต่อเนื่อง
+- v0.15 ย้ายไป `bridge/old/` · `.bat` ทุกตัวเรียก v0.16
+
 ## EA v0.16 + bridge v0.15 (2026-12-18) — log เพิ่ม ไม่เปลี่ยนการเทรด
 - `_decisions_v2.csv`: เพิ่ม spread และ ATR14 ของแท่งที่ตัดสิน
 - `_trades_v2.csv`: เพิ่มระยะเวลาถือ, ATR ตอนเข้า, ระยะ SL, spread ตอนเข้า/ออก, MFE/MAE (หน่วย R), ย้าย BE แล้วหรือยัง — ใช้ตัดสินเรื่องระยะ BE/TP ด้วยข้อมูล

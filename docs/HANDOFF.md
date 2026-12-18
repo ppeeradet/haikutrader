@@ -27,8 +27,8 @@ EA <-- <symbol>_decision.txt <-- bridge
 | ส่วน | เวอร์ชัน | สถานะ |
 |---|---|---|
 | EA | `HaikuTrader_EA_v0_16.mq5` | compile แล้ว (.ex5 มี) · ติดกราฟ GOLD# · Algo Trading เปิด |
-| bridge | `haiku_bridge_v0_15.py` ผ่าน `2_start_bridge.bat` | รันอยู่ · กันเปิดซ้อน (127.0.0.1:47615) |
-| autostart | `HaikuTrader_autostart.bat` ใน `shell:startup` | ต้องเป็นรุ่นที่เรียก bridge v0_15 — **ยืนยันว่า Tum คัดลอกรุ่นล่าสุดแล้ว** |
+| bridge | `haiku_bridge_v0_16.py` ผ่าน `2_start_bridge.bat` (v0.15 อยู่ใน `bridge/old/`) | v0.16 เพิ่ม log เท่านั้น · กันเปิดซ้อน (127.0.0.1:47615) |
+| autostart | `HaikuTrader_autostart.bat` ใน `shell:startup` | ต้องเป็นรุ่นที่เรียก bridge v0_16 — **ยืนยันว่า Tum คัดลอกรุ่นล่าสุดแล้ว** |
 | ทดสอบ `--test` | ผ่านทั้ง Haiku (4.2 วิ) และ Sonnet (4.6 วิ) บน Pro | |
 
 ## 4. บัญชีและการตั้งค่า
@@ -45,6 +45,8 @@ EA <-- <symbol>_decision.txt <-- bridge
   - `GOLD#_states.jsonl` ทุกอย่างที่โมเดลเห็น (ใช้ replay โมเดล/prompt ใหม่ย้อนหลังได้)
   - `sonnet_shadow.csv` Sonnet เห็นด้วย/คัดค้านไม้ของ Haiku
   - `bridge_usage.csv` token ต่อครั้ง → `token_report.bat` สรุปรายวัน + ราคาเทียบ API
+  - `bridge_calls_v2.csv` (bridge v0.16) ทุกการเรียกโมเดล join กับ decisions ด้วย call_id: prompt_version, model_id จริง, latency, parse_ok
+  - วิเคราะห์: `python tools/analyze_trades_v1.py` → `results/report_YYYYMMDD.md`
 - **GitHub:** ppeeradet/haikutrader (`ea/`, `bridge/`, `startup/`, `tools/`, `docs/`, `results/`)
 - **Drive:** HaikuTrader https://drive.google.com/drive/folders/1SbynOvFjrlUE5jbNj1lh5UnJNfA-XbSs (ไฟล์ปัจจุบันชั้นบน · `00_Archive` รุ่นเก่า · `04_Demo-Logs` ผลเทรด) อยู่ใต้โฟลเดอร์ EA ของ Tum 1dbnUO-Y87S-eFzcCWy0jhL9h3x_rXyOe
 - แผนเริ่มต้น (Claude Doc): https://claude.ai/artifact/JMu2qunRWrkttTS3XszC67
