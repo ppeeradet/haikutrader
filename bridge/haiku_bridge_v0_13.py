@@ -1,8 +1,8 @@
-"""HaikuTrader bridge v0.12: MT5 state file -> `claude -p` (plan login) -> decision file.
+"""HaikuTrader bridge v0.13: MT5 state file -> `claude -p` (plan login) -> decision file.
 
 Sends no orders. The EA validates every answer and applies all risk rules.
-Stdlib only.  Run:  python haiku_bridge_v0_12.py          (loop)
-                    python haiku_bridge_v0_12.py --test   (one sample call, shows token use)
+Stdlib only.  Run:  python haiku_bridge_v0_13.py          (loop)
+                    python haiku_bridge_v0_13.py --test   (one sample call, shows token use)
 """
 import argparse, csv, datetime as dt, json, os, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -28,7 +28,8 @@ You get closed bars [time,open,high,low,close,tick_volume] (oldest first), indic
 Use only that data; you have no news feed. Decide by your own analysis.
 - No position: BUY, SELL or HOLD. HOLD unless the edge clearly exceeds the spread. If can_open is false, answer HOLD.
 - Open position: HOLD or CLOSE.
-- sl_atr: stop distance in ATR14 units, inside [sl_atr_min, sl_atr_max]. tp_atr: target in ATR14 units, 0 = no target.
+- sl_atr: stop distance in ATR14 units, inside [sl_atr_min, sl_atr_max]. tp_atr: target in ATR14 units, 0 = no target; if set, at least 1.5 x sl_atr (the EA raises smaller targets).
+- Once profit reaches the stop distance (1R) the EA moves the stop to break-even.
 - recent_decisions: your own last answers on this symbol. Do not flip direction without new evidence in the bars.
 - reason: one short English sentence."""
 

@@ -1,4 +1,4 @@
-# HaikuTrader v0.14 (DEMO เท่านั้น)
+# HaikuTrader v0.15 (DEMO เท่านั้น)
 
 Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิดแท่ง · EA คุมความเสี่ยงและส่งคำสั่ง · ใช้ลิมิต Pro ผ่าน `claude -p` ไม่เรียก API แบบเสียเงิน
 
@@ -6,10 +6,10 @@ Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิ�
 
 ## ติดตั้งบน Dell
 1. **ใช้ MT5 ที่ล็อกอินบัญชี demo** ห้ามสลับบัญชีของ MT5 ตัวที่ GoldConnector อ่านอยู่ (ถ้าไม่มี demo แยก ให้ติดตั้ง MT5 อีกชุด) · ตั้งทุน demo 100 USD แบบ micro
-2. วาง `ea/HaikuTrader_EA_v0_14.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
+2. วาง `ea/HaikuTrader_EA_v0_15.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
 3. ติดตั้ง Claude Code แบบ native (`claude.exe`) รัน `claude` หนึ่งครั้ง ล็อกอินด้วยบัญชี Pro
 4. ต้องมี Python 3.9+ · ไฟล์ตัวกลางอยู่ใน `bridge/`
-5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_12.py --test` ต้องได้คำตอบ JSON และตัวเลข token
+5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_13.py --test` ต้องได้คำตอบ JSON และตัวเลข token
 6. เปิด `run_bridge.bat` ค้างไว้ → ลาก EA ลงกราฟ GOLDmicro → เปิด Algo Trading
 
 ## กฎที่ EA บังคับ (AI แก้ไม่ได้) — ค่าเริ่มต้น v0.13
@@ -17,7 +17,7 @@ Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิ�
 |---|---|
 | บัญชี | demo เท่านั้น (ไม่มี input ให้ปิด) |
 | Lot | Risk % = 1% ของ equity ต่อไม้ (ทบต้น) · เลือก fixed ได้ |
-| SL | ฝั่งเซิร์ฟเวอร์ 0.5–2.0 × ATR14 ล็อกตอนเข้า · BE+ เมื่อกำไร 1 ATR |
+| SL | ฝั่งเซิร์ฟเวอร์ 0.5–2.0 × ATR14 ล็อกตอนเข้า · BE+ เมื่อกำไรถึงระยะ SL (1R) · TP ต้อง ≥ 1.5 เท่าของ SL (หรือไม่ตั้ง) |
 | เสี่ยงต่อไม้ | ≤ 1.5% equity (เพดาน USD เลือกเปิดได้) เกินให้ข้าม ไม่บีบ SL |
 | หยุด | วัน −3% · สัปดาห์ −7% ของยอดต้นงวด · drawdown 25% จากจุดสูงสุดของ equity = หยุดถาวร |
 | ข่าวแรง | ไม่เปิด และปิดไม้ ตั้งแต่ 30 นาทีก่อน (ไม่เปิดต่อถึง 15 นาทีหลัง) |

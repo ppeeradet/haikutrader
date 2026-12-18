@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| HaikuTrader EA v0.14 - DEMO ONLY                                 |
+//| HaikuTrader EA v0.15 - DEMO ONLY                                 |
 //| Claude Haiku decides BUY/SELL/HOLD/CLOSE (via haiku_bridge.py).  |
 //| This EA owns every risk rule; the model cannot override them.    |
 //+------------------------------------------------------------------+
-#property version   "0.14"
+#property version   "0.15"
 #property strict
 #include <Trade/Trade.mqh>
 
@@ -23,7 +23,8 @@ input double          InpWeeklyLossPct = 7.0;         // Weekly loss stop, % of 
 input double          InpMaxDDPct      = 25.0;        // Permanent stop: drawdown % from equity peak (0 = off)
 input double          InpSLAtrMin      = 0.5;         // Stop loss min, x ATR14
 input double          InpSLAtrMax      = 2.0;         // Stop loss max, x ATR14
-input double          InpBEAtr         = 1.0;         // Move SL to break-even+ after profit, x ATR
+input double          InpBER           = 1.0;         // Move SL to break-even+ after profit, x initial risk (R)
+input double          InpMinRR         = 1.5;         // Min take-profit, x stop distance (TP 0 = none)
 input double          InpMaxSpreadPctSL= 20.0;        // Max spread, % of SL distance
 input bool            InpNewsFilter    = true;        // High-impact news filter
 input int             InpNewsBeforeMin = 30;         // News: minutes before
@@ -208,11 +209,13 @@ void Manage()
    double bid=SymbolInfoDouble(_Symbol,SYMBOL_BID), ask=SymbolInfoDouble(_Symbol,SYMBOL_ASK);
    string ak=Key("atr."+(string)PositionGetInteger(POSITION_IDENTIFIER));
    if(sl==0) { CloseMine("position without SL"); return; }
-   if(InpBEAtr<=0 || !GlobalVariableCheck(ak)) return;
-   double atr=GlobalVariableGet(ak), pad=(ask-bid)+10*_Point;
-   if(type==POSITION_TYPE_BUY && bid-open>=InpBEAtr*atr && sl<open)
+   string dk=Key("dist."+(string)PositionGetInteger(POSITION_IDENTIFIER));
+   if(InpBER<=0 || (!GlobalVariableCheck(dk) && !GlobalVariableCheck(ak))) return;
+   double r=GlobalVariableCheck(dk)?GlobalVariableGet(dk):GlobalVariableGet(ak);   // ATR fallback for v0.14 positions
+   double pad=(ask-bid)+10*_Point;
+   if(type==POSITION_TYPE_BUY && bid-open>=InpBER*r && sl<open)
       trade.PositionModify(t,NormalizeDouble(open+pad,_Digits),tp);
-   if(type==POSITION_TYPE_SELL && open-ask>=InpBEAtr*atr && sl>open)
+   if(type==POSITION_TYPE_SELL && open-ask>=InpBER*r && sl>open)
       trade.PositionModify(t,NormalizeDouble(open-pad,_Digits),tp);
 }
 
@@ -294,6 +297,7 @@ string Open(bool buy,double k,double tpk)
    if(dist<minDist) return "skip: SL inside stops level";
    if((ask-bid)>dist*InpMaxSpreadPctSL/100.0) return "skip: spread too wide";
    double sl=NormalizeDouble(buy?price-dist:price+dist,_Digits);
+   if(tpk>0 && InpMinRR>0 && tpk<InpMinRR*k) tpk=InpMinRR*k;   // keep reward above risk
    double tp=(tpk>0)?NormalizeDouble(buy?price+tpk*gPendingAtr:price-tpk*gPendingAtr,_Digits):0;
    if(tp!=0 && tpk*gPendingAtr<minDist+(ask-bid)) tp=0;
    ENUM_ORDER_TYPE type=buy?ORDER_TYPE_BUY:ORDER_TYPE_SELL;
@@ -317,6 +321,7 @@ string Open(bool buy,double k,double tpk)
    if(t>0)
    {
       GlobalVariableSet(Key("atr."+(string)PositionGetInteger(POSITION_IDENTIFIER)),gPendingAtr);
+      GlobalVariableSet(Key("dist."+(string)PositionGetInteger(POSITION_IDENTIFIER)),MathAbs(PositionGetDouble(POSITION_PRICE_OPEN)-sl));
       GlobalVariableSet(Key("risk."+(string)PositionGetInteger(POSITION_IDENTIFIER)),-loss);
       if(PositionGetDouble(POSITION_SL)==0 && !trade.PositionModify(t,sl,tp)) CloseMine("could not set SL");
    }
@@ -383,7 +388,7 @@ void OnTradeTransaction(const MqlTradeTransaction &tx,const MqlTradeRequest &rq,
       TimeToString(ctime,TIME_DATE|TIME_SECONDS),pid,side,vol,DoubleToString(oprice,_Digits),DoubleToString(cprice,_Digits),
       profit,risk,risk>0?DoubleToString(profit/risk,2):"",reason));
    FileClose(f);
-   GlobalVariableDel(rk); GlobalVariableDel(ak);
+   GlobalVariableDel(rk); GlobalVariableDel(ak); GlobalVariableDel(Key("dist."+(string)pid));
 }
 
 void OnTimer()
@@ -398,7 +403,7 @@ void OnTimer()
       if(!can && !has) { gStatus="not asking: "+why; gLastBar=bar; }     // saves plan usage
       else if(WriteState(bar,can,why)) { gStatus="waiting for Haiku"; gLastBar=bar; }
    }
-   Comment(StringFormat("HaikuTrader v0.14 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
+   Comment(StringFormat("HaikuTrader v0.15 DEMO  %s %s\nP/L today %.2f  week %.2f\n%s",
       _Symbol,EnumToString(InpEntryTF),RealisedSince(DayStart()),RealisedSince(WeekStart()),gStatus));
 }
 //+------------------------------------------------------------------+
