@@ -1,7 +1,7 @@
 """Offline test of the bridge with a fake claude CLI (Linux/macOS)."""
 import json, os, stat, sys, tempfile, time
 from pathlib import Path
-import haiku_bridge_v0_13 as b
+import haiku_bridge_v0_14 as b
 
 d = Path(tempfile.mkdtemp())
 fake = d / "claude"

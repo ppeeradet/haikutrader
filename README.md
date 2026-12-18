@@ -9,7 +9,7 @@ Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิ�
 2. วาง `ea/HaikuTrader_EA_v0_15.mq5` ใน `MQL5\Experts\` แล้วกด F7 (ต้อง 0 error)
 3. ติดตั้ง Claude Code แบบ native (`claude.exe`) รัน `claude` หนึ่งครั้ง ล็อกอินด้วยบัญชี Pro
 4. ต้องมี Python 3.9+ · ไฟล์ตัวกลางอยู่ใน `bridge/`
-5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_13.py --test` ต้องได้คำตอบ JSON และตัวเลข token
+5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_14.py --test` ต้องได้คำตอบ JSON และตัวเลข token
 6. เปิด `2_start_bridge.bat` ค้างไว้ → ลาก EA ลงกราฟ GOLDmicro → เปิด Algo Trading
 
 ## กฎที่ EA บังคับ (AI แก้ไม่ได้) — ค่าเริ่มต้น v0.13
@@ -36,6 +36,10 @@ M15 ≈ สูงสุด 96 ครั้ง/วัน · bridge จำกั�
 `<symbol>_decisions.csv` ทุกคำตัดสิน + ผลที่ EA ทำ · `<symbol>_trades.csv` ไม้ที่ปิดแล้ว พร้อมกำไร หน่วย R และเหตุที่ปิด · `bridge_usage.csv` token และเวลาตอบ
 
 สำรอง log ขึ้น Drive: เพิ่ม `--backup-dir "<โฟลเดอร์ 04_Demo-Logs ที่ sync ในเครื่อง>"` ต่อท้ายคำสั่งใน `run_bridge.bat`
+
+## Sonnet shadow (bridge v0.14)
+ทุกครั้งที่ Haiku เปิดไม้ ตัวกลางถาม Claude Sonnet 5.5 แยกอิสระ (เห็นข้อเสนอของ Haiku) แล้วบันทึกลง `sonnet_shadow.csv` เท่านั้น **ไม่มีผลต่อการเทรด** · ถาม Sonnet หลังเขียนคำตัดสินแล้ว จึงไม่ทำให้เข้าไม้ช้า · Sonnet error/ชนลิมิต ไม่ทำให้ Haiku หยุด
+ใช้เทียบผลไม้ที่ Sonnet เห็นด้วย vs คัดค้าน (จับคู่กับ `_trades.csv` ด้วยเวลาเปิดไม้) เมื่อครบ 50–100 ไม้
 
 ## เทียบโควตา Pro กับ API
 ดับเบิลคลิก `token_report.bat`: สรุป token รายวัน และราคาถ้าใช้ API แบบจ่ายเงิน (Haiku 5.5: input 0.10, cache write 1 ชม. 0.20, cache read 0.01, output 0.50 USD ต่อล้าน token) → `token_report.csv` ข้าง log

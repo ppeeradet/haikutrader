@@ -1,13 +1,14 @@
-"""HaikuTrader bridge v0.13: MT5 state file -> `claude -p` (plan login) -> decision file.
+"""HaikuTrader bridge v0.14: MT5 state file -> `claude -p` (plan login) -> decision file.
 
 Sends no orders. The EA validates every answer and applies all risk rules.
-Stdlib only.  Run:  python haiku_bridge_v0_13.py          (loop)
-                    python haiku_bridge_v0_13.py --test   (one sample call, shows token use)
+Stdlib only.  Run:  python haiku_bridge_v0_14.py          (loop)
+                    python haiku_bridge_v0_14.py --test   (one sample call, shows token use)
 """
 import argparse, csv, datetime as dt, json, os, shutil, socket, subprocess, sys, tempfile, time
 from pathlib import Path
 
 MODEL = "claude-haiku-5-5"
+SHADOW_MODEL = "claude-sonnet-5-5"  # second opinion on entries only; logged, never traded
 TIMEOUT_S = 90
 LIMIT_PAUSE_S = 1800
 ACTIONS = ("BUY", "SELL", "HOLD", "CLOSE")
@@ -33,6 +34,21 @@ Use only that data; you have no news feed. Decide by your own analysis.
 - recent_decisions: your own last answers on this symbol. Do not flip direction without new evidence in the bars.
 - reason: one short English sentence."""
 
+SHADOW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "action": {"type": "string", "enum": ["BUY", "SELL", "HOLD"]},
+        "reason": {"type": "string"},
+    },
+    "required": ["action", "reason"],
+    "additionalProperties": False,
+}
+SHADOW_SYSTEM = """You review a proposed trade on a small DEMO account. Priority: protect capital, then profit after spread.
+You get closed bars [time,open,high,low,close,tick_volume] (oldest first), indicators, and in "proposal" the entry another model wants.
+Use only that data; you have no news feed. Decide independently: BUY, SELL or HOLD (HOLD unless the edge clearly exceeds the spread).
+The EA moves the stop to break-even at 1R and needs a target of at least 1.5R.
+reason: one short English sentence."""
+
 
 def common_dir() -> Path:
     base = os.environ.get("HAIKU_DIR")
@@ -50,16 +66,16 @@ def find_claude() -> str:
     return path
 
 
-def ask(claude: str, state: dict, workdir: str):
+def ask(claude: str, state: dict, workdir: str, model=MODEL, system=SYSTEM, schema=None, timeout=TIMEOUT_S):
     env = dict(os.environ)
     for k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):  # keep usage on the Pro plan, never paid API
         env.pop(k, None)
-    cmd = [claude, "-p", "--model", MODEL, "--effort", "low",
-           "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
-           "--system-prompt", SYSTEM, "--tools", "", "--strict-mcp-config",
+    cmd = [claude, "-p", "--model", model, "--effort", "low",
+           "--output-format", "json", "--json-schema", json.dumps(schema or SCHEMA),
+           "--system-prompt", system, "--tools", "", "--strict-mcp-config",
            "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"]
     p = subprocess.run(cmd, input=json.dumps(state, separators=(",", ":")), capture_output=True,
-                       text=True, encoding="utf-8", timeout=TIMEOUT_S, cwd=workdir, env=env)
+                       text=True, encoding="utf-8", timeout=timeout, cwd=workdir, env=env)
     try:
         out = json.loads(p.stdout)
     except ValueError:
@@ -69,7 +85,7 @@ def ask(claude: str, state: dict, workdir: str):
     ans = out.get("structured_output")
     if ans is None:
         ans = json.loads(out.get("result", ""))
-    return validate(ans), out.get("usage", {})
+    return (validate(ans) if schema is None else ans), out.get("usage", {})
 
 
 def validate(a: dict) -> dict:
@@ -105,6 +121,31 @@ def log_usage(folder: Path, symbol: str, status: str, seconds: float, u: dict):
         w.writerow([dt.datetime.now().isoformat(timespec="seconds"), symbol, status, round(seconds, 1),
                     u.get("input_tokens", ""), u.get("cache_read_input_tokens", ""),
                     u.get("cache_creation_input_tokens", ""), u.get("output_tokens", "")])
+
+
+def shadow(claude, folder: Path, state: dict, answer: dict, workdir: str):
+    """Ask the second model about an entry Haiku just made. Logging only: never affects trading or pauses."""
+    st = dict(state, proposal={k: answer[k] for k in ("action", "sl_atr", "tp_atr", "reason")})
+    st.pop("recent_decisions", None)
+    start, u, act, why = time.time(), {}, "error", ""
+    try:
+        res, u = ask(claude, st, workdir, model=SHADOW_MODEL, system=SHADOW_SYSTEM, schema=SHADOW_SCHEMA, timeout=150)
+        act = res.get("action", "error") if res.get("action") in ("BUY", "SELL", "HOLD") else "error"
+        why = " ".join(str(res.get("reason", "")).split())[:200]
+    except Exception as e:
+        why = str(e)[:200]
+    path = folder / "sonnet_shadow.csv"
+    new = not path.exists()
+    with path.open("a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["time", "symbol", "state_id", "server_time", "haiku_action", "sl_atr", "tp_atr", "sonnet_action",
+                        "agree", "seconds", "input", "cache_read", "cache_write", "output", "sonnet_reason"])
+        w.writerow([dt.datetime.now().isoformat(timespec="seconds"), state.get("symbol"), state.get("id"), state.get("server_time"),
+                    answer["action"], answer["sl_atr"], answer["tp_atr"], act, int(act == answer["action"]),
+                    round(time.time() - start, 1), u.get("input_tokens", ""), u.get("cache_read_input_tokens", ""),
+                    u.get("cache_creation_input_tokens", ""), u.get("output_tokens", ""), why])
+    print(f"   shadow {SHADOW_MODEL}: {act} ({'agree' if act == answer['action'] else 'DISAGREE'}) | {why}")
 
 
 def calls_today(folder: Path) -> int:
@@ -143,6 +184,8 @@ def process(claude, folder: Path, path: Path, seen: dict, workdir: str, cap: int
     del hist[:-5]
     log_usage(folder, symbol, answer["action"], time.time() - start, usage)
     print(f"{dt.datetime.now():%H:%M:%S} {symbol} {answer['action']} sl={answer['sl_atr']} tp={answer['tp_atr']} | {answer['reason']}")
+    if answer["action"] in ("BUY", "SELL") and state.get("position") is None and state.get("can_open"):
+        shadow(claude, folder, state, answer, workdir)  # after the decision file: never delays the trade
     return False
 
 
