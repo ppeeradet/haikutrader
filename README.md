@@ -10,7 +10,7 @@ Claude Haiku ตัดสิน BUY / SELL / HOLD / CLOSE เมื่อปิ�
 3. ติดตั้ง Claude Code แบบ native (`claude.exe`) รัน `claude` หนึ่งครั้ง ล็อกอินด้วยบัญชี Pro
 4. ต้องมี Python 3.9+ · ไฟล์ตัวกลางอยู่ใน `bridge/`
 5. ทดสอบ: `cd bridge` แล้ว `python haiku_bridge_v0_13.py --test` ต้องได้คำตอบ JSON และตัวเลข token
-6. เปิด `run_bridge.bat` ค้างไว้ → ลาก EA ลงกราฟ GOLDmicro → เปิด Algo Trading
+6. เปิด `2_start_bridge.bat` ค้างไว้ → ลาก EA ลงกราฟ GOLDmicro → เปิด Algo Trading
 
 ## กฎที่ EA บังคับ (AI แก้ไม่ได้) — ค่าเริ่มต้น v0.13
 | กฎ | ค่าเริ่มต้น |
