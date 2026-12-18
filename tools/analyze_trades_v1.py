@@ -205,7 +205,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", type=Path, default=default_dir(), help="MT5 HaikuTrader log folder (read only)")
     ap.add_argument("--symbol", default="GOLD#")
-    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "results")
+    here = Path(__file__).resolve().parent  # repo: tools/ -> results/ ; flat Dell folder: ./results
+    ap.add_argument("--out", type=Path, default=(here.parent if here.name == "tools" else here) / "results")
     a = ap.parse_args()
     if a.out.resolve() == a.dir.resolve():
         raise SystemExit("--out must not be the log folder (this script never writes there)")
