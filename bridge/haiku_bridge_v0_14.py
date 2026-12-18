@@ -217,6 +217,10 @@ def main():
         t = time.time()
         answer, usage = ask(claude, sample_state(), workdir)
         print(json.dumps(answer, indent=1), "\nusage:", usage, f"\nseconds: {time.time() - t:.1f}")
+        t = time.time()
+        st = dict(sample_state(), proposal={"action": "BUY", "sl_atr": 1.0, "tp_atr": 1.5, "reason": "test"})
+        res, usage = ask(claude, st, workdir, model=SHADOW_MODEL, system=SHADOW_SYSTEM, schema=SHADOW_SCHEMA, timeout=150)
+        print(f"\nshadow {SHADOW_MODEL}:", json.dumps(res), "\nusage:", usage, f"\nseconds: {time.time() - t:.1f}")
         return
     lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:  # one bridge only: two would ask Haiku twice per bar
